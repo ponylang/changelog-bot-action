@@ -2,17 +2,11 @@
 
 All notable changes to this project will be documented in this file. This project adheres to [Semantic Versioning](http://semver.org/) and [Keep a CHANGELOG](http://keepachangelog.com/).
 
-## [unreleased] - unreleased
+## [0.3.13] - 2026-12-22
 
 ### Fixed
 
 - Fix CHANGELOG entries being lost ([PR #96](https://github.com/ponylang/changelog-bot-action/pull/96))
-
-### Added
-
-
-### Changed
-
 
 ## [0.3.12] - 2026-08-10
 
