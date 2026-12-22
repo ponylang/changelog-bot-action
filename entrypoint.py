@@ -63,6 +63,18 @@ def github_api_call(fn, description):
                 raise
 
 
+def find_merged_pr(repository, commit_sha, branch):
+    """
+    Return the PR that put the commit on the branch, or None.
+
+    This asks GitHub for the commit's PRs. A search for the commit can miss its PR.
+    """
+    for pull in repository.get_commit(sha=commit_sha).get_pulls():
+        if pull.merged_at is not None and pull.base.ref == branch:
+            return pull
+    return None
+
+
 if 'GITHUB_TOKEN' not in os.environ:
     print(ERROR + "GITHUB_TOKEN needs to be set in env. Exiting." + ENDC)
     sys.exit(1)
@@ -77,87 +89,45 @@ with open(os.environ['GITHUB_EVENT_PATH'], 'r', encoding='utf-8') as f:
 
 # grab info needed to find PR
 sha = event_data['head_commit']['id']
+pushed_branch = event_data['ref'].removeprefix('refs/heads/')
 repo_name = event_data['repository']['full_name']
 
-# find associated PR (if any)
-print(INFO + "Finding PR associated with " + sha + " in " + repo_name + ENDC)
-query = "q=is:merged+sha:" + sha + "+repo:" + repo_name
-print(INFO + "Query: " + query + ENDC)
-pr_id = 0
-search_failures = 0
-not_found_retries = 0
-while True:
-    try:
-        results = github.search_issues(query='is:merged', sha=sha,
-                                       repo=repo_name)
-
-        # something really weird has started happening after years where
-        # totalCount gives us 0 when the API call from the command line does
-        # not. The PyGithub people. So now we just try to get the first result.
-        # *****do not use `totalCount`****
-        try:
-            pr_id = results[0].number
-            print(INFO + "PR found " + str(pr_id) + ENDC)
-            break
-        except IndexError:
-            not_found_retries += 1
-            if not_found_retries <= 2:
-                delay = 15 * not_found_retries
-                print(NOTICE
-                      + "No merged PR associated with " + sha + " yet. "
-                      + "Sleeping " + str(delay) + "s and trying again."
-                      + ENDC)
-                time.sleep(delay)
-            else:
-                print(NOTICE
-                      + "No merged PR associated with " + sha
-                      + ". Exiting."
-                      + ENDC)
-                sys.exit(0)
-    except RateLimitExceededException:
-        search_failures += 1
-        if search_failures <= 5:
-            delay = 60 * (2 ** (search_failures - 1))
-            print(NOTICE
-                  + "Search failed due to rate limit exceeded. "
-                  + "Sleeping " + str(delay) + "s and trying again."
-                  + ENDC)
-            time.sleep(delay)
-        else:
-            print(ERROR + "Search failed again. Giving up." + ENDC)
-            raise
-    except GithubException as e:
-        msg = e.data.get('message', '') if isinstance(e.data, dict) else ''
-        if "You have exceeded a secondary rate limit" in msg:
-            search_failures += 1
-            if search_failures <= 5:
-                delay = 60 * (2 ** (search_failures - 1))
-                print(NOTICE
-                    + "Search failed due to secondary rate limit exceeded. "
-                    + "Sleeping " + str(delay) + "s and trying again."
-                    + ENDC)
-                time.sleep(delay)
-            else:
-                print(ERROR + "Search failed again. Giving up." + ENDC)
-                raise
-        else:
-            raise
-    except requests.exceptions.ConnectionError:
-        search_failures += 1
-        if search_failures <= 5:
-            delay = 60 * (2 ** (search_failures - 1))
-            print(NOTICE
-                  + "Search failed due to connection error. "
-                  + "Sleeping " + str(delay) + "s and trying again."
-                  + ENDC)
-            time.sleep(delay)
-        else:
-            print(ERROR + "Search failed again. Giving up." + ENDC)
-            raise
-
 repo = github_api_call(lambda: github.get_repo(repo_name), "Get repo")
-pull_request = github_api_call(lambda: repo.get_pull(pr_id),
-                               "Get pull request")
+
+# find associated PR
+print(INFO + "Finding PR associated with " + sha + " in " + repo_name + ENDC)
+no_pr_failures = 0
+while True:
+    pull_request = github_api_call(
+        lambda: find_merged_pr(repo, sha, pushed_branch), "Find PR")
+    if pull_request is not None:
+        pr_id = pull_request.number
+        print(INFO + "PR found " + str(pr_id) + ENDC)
+        break
+
+    no_pr_failures += 1
+    if no_pr_failures <= 2:
+        delay = 15 * no_pr_failures
+        print(NOTICE
+              + "No merged PR associated with " + sha + " yet. "
+              + "Sleeping " + str(delay) + "s and trying again."
+              + ENDC)
+        time.sleep(delay)
+    else:
+        # A commit pushed without a PR is fine. GitHub puts the PR's number at the
+        # end of the first line when it squashes a PR.
+        subject = event_data['head_commit']['message'].split('\n')[0]
+        if re.search(r'\(#\d+\)$', subject):
+            print(ERROR
+                  + "No merged PR associated with " + sha
+                  + ", but its message names one. Giving up."
+                  + ENDC)
+            sys.exit(1)
+        print(NOTICE
+              + "No merged PR associated with " + sha
+              + ". Exiting."
+              + ENDC)
+        sys.exit(0)
 
 # check to make sure that the PR had at least one changelog label
 pr_changelog_labels = []
@@ -186,7 +156,6 @@ git = git.Repo.clone_from(clone_from, '.', multi_options=clone_options).git
 print(INFO + "Setting up git configuration." + ENDC)
 git.config('--global', 'user.name', os.environ['INPUT_GIT_USER_NAME'])
 git.config('--global', 'user.email', os.environ['INPUT_GIT_USER_EMAIL'])
-git.config('--global', 'branch.autosetuprebase', 'always')
 git.config('--global', '--add', 'safe.directory', os.environ['GITHUB_WORKSPACE'])
 
 # construct changelog_entry
@@ -198,22 +167,40 @@ changelog_entry = pull_request_title \
                   + pr_html_url \
                   + "))"
 
-print(INFO + "Updating CHANGELOG.md." + ENDC)
-for prcl in pr_changelog_labels:
-    change_type = re.sub('changelog - ', '', prcl)
-    subprocess.call(['changelog-tool',
-                     'add',
-                     change_type,
-                     changelog_entry,
-                     '-e'])
 
-print(INFO + "Adding git changes." + ENDC)
-git.add('CHANGELOG.md')
-git.commit('-m', "Update CHANGELOG for PR #" + str(pr_id))
+def update():
+    """Commit the change to CHANGELOG.md."""
+    print(INFO + "Updating CHANGELOG.md." + ENDC)
+    for prcl in pr_changelog_labels:
+        change_type = re.sub('changelog - ', '', prcl)
+        subprocess.call(['changelog-tool',
+                         'add',
+                         change_type,
+                         changelog_entry,
+                         '-e'])
 
+    print(INFO + "Adding git changes." + ENDC)
+    git.add('CHANGELOG.md')
+    git.commit('-m', "Update CHANGELOG for PR #" + str(pr_id))
+
+
+update()
+our_commit = git.rev_parse('HEAD')
 push_failures = 0
 while True:
     try:
+        if push_failures > 0:
+            git.fetch('origin')
+            remote_branch = 'origin/' + pr_base_branch
+            if git.merge_base(our_commit, remote_branch) == our_commit:
+                print(INFO + "The last push worked." + ENDC)
+                break
+            # A push fails when another run pushed first. Its commit can change
+            # the same lines as ours, so start again from it instead of
+            # rebasing onto it.
+            git.reset('--hard', remote_branch)
+            update()
+            our_commit = git.rev_parse('HEAD')
         print(INFO + "Pushing changes." + ENDC)
         git.push()
         break
@@ -223,10 +210,10 @@ while True:
             delay = 10 * (2 ** (push_failures - 1))
             print(NOTICE
                   + "Failed to push. Sleeping " + str(delay)
-                  + "s, then pulling and trying again."
+                  + "s, then checking " + pr_base_branch
+                  + " and trying again."
                   + ENDC)
             time.sleep(delay)
-            git.pull(rebase=True)
         else:
             print(ERROR + "Failed to push again. Giving up." + ENDC)
             raise
