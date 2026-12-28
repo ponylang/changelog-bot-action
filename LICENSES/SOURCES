@@ -1,0 +1,9 @@
+Pony runtime: https://github.com/ponylang/ponyc/blob/a07f6761f1fbba2e48161a76dddfcd34e4fd3ae4/LICENSE
+github_rest_api: https://github.com/ponylang/github_rest_api/blob/771283b17cc42152e857f857ecedaffc6a064bc5/LICENSE
+web_link: https://github.com/ponylang/web_link/blob/0.2.0/LICENSE
+LibreSSL: https://github.com/libressl/portable/blob/v4.3.3/COPYING
+musl: COPYRIGHT from https://musl.libc.org/releases/musl-1.2.6.tar.gz
+GCC runtime library: COPYING.RUNTIME and COPYING3 from https://github.com/gcc-mirror/gcc/tree/releases/gcc-15.2.0
+git: https://github.com/ponylang/git/blob/6c5b1d8fd7852dd9298093af51d5d4f5bd13c6cb/LICENSE
+peg: https://github.com/ponylang/peg/blob/d85755cb21961ced81860695475c8cb004b52619/LICENSE
+changelog-tool: https://github.com/ponylang/changelog-tool/blob/57ede2cdcd6bd6c2fb443f1c2e84d79967dcfe73/LICENSE

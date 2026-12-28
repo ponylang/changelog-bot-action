@@ -2,7 +2,8 @@ name: Announce a release
 
 on:
   push:
-    tags: 'announce-[0-9]+.[0-9]+.[0-9]+'
+    tags:
+      - 'announce-[0-9]+.[0-9]+.[0-9]+'
 
 concurrency: announce-a-release
 
@@ -13,6 +14,7 @@ permissions:
 jobs:
   announce:
     name: Announcements
+    concurrency: release-artifacts
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
@@ -20,21 +22,50 @@ jobs:
         with:
           ref: "main"
           token: ${{ secrets.RELEASE_TOKEN }}
+      - name: Verify release uploads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#announce-}
+          notes=$(gh release view "$version" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
+          if [[ -n "$notes" ]]; then
+            exit 0
+          fi
+          archive=changelog-bot-action-x86-64-unknown-linux.tar.gz
+          assets=$(mktemp -d "$RUNNER_TEMP/release-assets.XXXXXX")
+          gh release download "$version" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$archive" --pattern "$archive.sha512" --dir "$assets"
+          digest=$(sha512sum "$assets/$archive")
+          if [[ "${digest%% *}" != "$(cat "$assets/$archive.sha512")" ]]; then
+            echo "The Linux archive does not match its checksum." >&2
+            exit 1
+          fi
+          image="ghcr.io/$GITHUB_REPOSITORY:$version"
+          docker pull "$image"
+          container=$(docker create "$image")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker cp "$container:/usr/local/bin/changelog-bot" "$assets/image-changelog-bot"
+          tar -xOzf "$assets/$archive" "$version/changelog-bot" > "$assets/archive-changelog-bot"
+          if ! cmp -s "$assets/image-changelog-bot" "$assets/archive-changelog-bot"; then
+            echo "The Linux binary does not match the versioned image." >&2
+            exit 1
+          fi
       - name: Release notes
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: publish-release-notes-to-github
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
       - name: Zulip
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: send-announcement-to-pony-zulip
         env:
           ZULIP_API_KEY: ${{ secrets.ZULIP_RELEASE_API_KEY }}
           ZULIP_EMAIL: ${{ secrets.ZULIP_RELEASE_EMAIL }}
       - name: Last Week in Pony
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: add-announcement-to-last-week-in-pony
         env:
@@ -52,14 +83,14 @@ jobs:
           ref: "main"
           token: ${{ secrets.RELEASE_TOKEN }}
       - name: Rotate release notes
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: rotate-release-notes
         env:
           GIT_USER_NAME: "Ponylang Main Bot"
           GIT_USER_EMAIL: "ponylang.main@gmail.com"
       - name: Delete announcement trigger tag
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: delete-announcement-tag
         env:

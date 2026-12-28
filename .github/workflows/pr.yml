@@ -10,13 +10,12 @@ permissions:
   packages: read
 
 jobs:
-  lint-entrypoint-py:
-    name: Lint entrypoint.py
+  test:
+    name: Test Pony action
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.2
-      - name: pylint
-        run: make pylint
+      - run: make test-image
 
   lint-markdown:
     name: Lint markdown
@@ -26,21 +25,13 @@ jobs:
       - name: Lint markdown
         uses: docker://ghcr.io/ponylang/shared-docker-ci-markdownlint:20260810
 
-  lint-shell:
-    name: Lint shell scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6.0.2
-      - name: Lint shell scripts
-        uses: docker://ghcr.io/ponylang/shared-docker-ci-shellcheck:20260810
-
   validate-docker-image-builds:
-    name: Validate Docker image builds
+    name: Build the release image and Linux archive
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.2
-      - name: Docker build
-        run: make build
+      - name: Build and package
+        run: make integration
 
   verify-changelog:
     name: Verify CHANGELOG is valid
