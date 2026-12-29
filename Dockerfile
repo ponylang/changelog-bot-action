@@ -1,17 +1,27 @@
-FROM ghcr.io/ponylang/changelog-tool:release AS changelog-tool
-FROM alpine:3.20
+ARG BUILDER=ghcr.io/ponylang/shared-docker-ci-standard-builder-with-libressl-4.3.3:nightly
+FROM ${BUILDER} AS source
 
-COPY --from=changelog-tool /usr/local/bin/changelog-tool /usr/local/bin/changelog-tool
+RUN apk list -I musl | grep -q '^musl-1\.2\.6-' \
+    && apk list -I gcc | grep -q '^gcc-15\.2\.0-' \
+    && /usr/local/bin/openssl version | grep -qx 'LibreSSL 4.3.3'
 
-COPY entrypoint.py /entrypoint.py
+WORKDIR /src
+COPY corral.json lock.json Makefile ./
+RUN corral fetch
+COPY changelog-bot ./changelog-bot
 
-RUN apk add --update --no-cache \
-  git \
-  py3-pip
+FROM source AS test
+RUN make test
 
-RUN pip3 install --break-system-packages \
-  gitpython \
-  PyGithub==v1.59.1 \
-  pylint
+FROM source AS build
+RUN make binary
 
-ENTRYPOINT ["/entrypoint.py"]
+FROM alpine:3.24
+
+RUN apk add --no-cache ca-certificates
+COPY LICENSE LICENSES/ /usr/share/licenses/changelog-bot-action/
+COPY --from=build /src/build/changelog-bot /usr/local/bin/changelog-bot
+
+RUN /usr/local/bin/changelog-bot --ponyhelp > /dev/null
+
+ENTRYPOINT ["/usr/local/bin/changelog-bot"]

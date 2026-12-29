@@ -7,9 +7,7 @@ on:
 
 concurrency: release
 
-permissions:
-  packages: write
-  contents: write
+permissions: {}
 
 jobs:
   # validation to assure that we should in fact continue with the release should
@@ -17,46 +15,90 @@ jobs:
   # was started correctly by pushing a `release-X.Y.Z` tag rather than `X.Y.Z`.
   pre-artefact-creation:
     name: Tasks to run before artefact creation
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
+      - name: Check tagged version
+        uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify tag matches VERSION
+        shell: bash
+        run: |
+          if [[ "$(cat VERSION)" != "$GITHUB_REF_NAME" ]]; then
+            echo "The release tag must match VERSION." >&2
+            exit 1
+          fi
       - name: Checkout main
         uses: actions/checkout@v6.0.2
         with:
           ref: "main"
           token: ${{ secrets.RELEASE_TOKEN }}
       - name: Validate CHANGELOG
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: pre-artefact-changelog-check
+      - name: Create GitHub Release
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
+        with:
+          entrypoint: create-empty-github-release
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
-  build-and-push-image:
-    name: Build and push action image
+  publish:
+    name: Publish Linux binary and action image
+    concurrency: release-artifacts
+    permissions:
+      contents: write
+      packages: write
     runs-on: ubuntu-latest
     needs:
       - pre-artefact-creation
     steps:
       - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check release state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          notes=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
+          if [[ -n "$notes" ]]; then
+            echo "Release notes are already published. Refusing to replace assets." >&2
+            exit 1
+          fi
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push
-        run: make push
+      - name: Package the binary and publish the image
+        run: make package-linux push tag="$GITHUB_REF_NAME"
+      - name: Upload the Linux archive and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          archive=build/release/changelog-bot-action-x86-64-unknown-linux.tar.gz
+          gh release upload "$GITHUB_REF_NAME" "$archive" "$archive.sha512" --clobber --repo "$GITHUB_REPOSITORY"
 
   trigger-release-announcement:
     name: Trigger release announcement
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs:
-      - build-and-push-image
+      - publish
     steps:
       - uses: actions/checkout@v6.0.2
         with:
           ref: "main"
           token: ${{ secrets.RELEASE_TOKEN }}
       - name: Trigger
-        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.5
+        uses: docker://ghcr.io/ponylang/release-bot-action:0.6.6
         with:
           entrypoint: trigger-release-announcement
         env:

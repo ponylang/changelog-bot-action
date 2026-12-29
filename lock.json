@@ -1,0 +1,28 @@
+{
+  "locks": [
+    {
+      "locator": "github.com/ponylang/web_link.git",
+      "revision": "0.2.0"
+    },
+    {
+      "locator": "github.com/ponylang/peg.git",
+      "revision": "d85755cb21961ced81860695475c8cb004b52619"
+    },
+    {
+      "locator": "github.com/ponylang/github_rest_api.git",
+      "revision": "771283b17cc42152e857f857ecedaffc6a064bc5"
+    },
+    {
+      "locator": "github.com/ponylang/git.git",
+      "revision": "4537a34de445e3da7d79a9d3218e5a3e5308f4b8"
+    },
+    {
+      "locator": ".",
+      "revision": "main"
+    },
+    {
+      "locator": "github.com/ponylang/changelog-tool.git",
+      "revision": "57ede2cdcd6bd6c2fb443f1c2e84d79967dcfe73"
+    }
+  ]
+}

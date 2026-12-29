@@ -13,6 +13,10 @@ See the Pony [changelog-tool](https://github.com/ponylang/changelog-tool) for ad
 ```yml
 name: Changelog Bot
 
+permissions:
+  contents: write
+  pull-requests: read
+
 on:
   push:
     branches:
@@ -36,4 +40,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-Note, you do not need to create `GITHUB_TOKEN`. It is already provided by GitHub. You merely need to make it available to the Changelog-bot action.
+GitHub supplies the workflow token. The bot reads the pull requests for the pushed commit and selects the first merged pull request whose base matches the pushed branch. It adds an entry for each matching label in one commit.
+
+The Pony version of the bot reads a shallow Git snapshot over HTTPS. It leaves the workspace unchanged. If another push changes the branch, the bot reads the new tip and applies the entries again. If GitHub loses the connection during a push, the bot checks the branch history for its commit. If the check fails, check whether the target branch contains the commit ID from the log. Rerun the job only if you confirm the push failed. A second run can add duplicate entries.
+
+## Run the Linux binary
+
+Starting with the first Pony release, download `changelog-bot-action-x86-64-unknown-linux.tar.gz` and its `.sha512` file from the same GitHub release. Compare the output of `sha512sum` with the digest in the file. Extract the archive.
+
+Set `GITHUB_EVENT_PATH` to the push event JSON file. Set `GITHUB_TOKEN` to a token with the permissions in the example. Set `INPUT_GIT_USER_NAME` and `INPUT_GIT_USER_EMAIL` to the commit author’s name and email address. The binary uses the system CA bundle. To select another bundle, set `SSL_CERT_FILE` to a regular PEM file. Run `changelog-bot` from the version directory.

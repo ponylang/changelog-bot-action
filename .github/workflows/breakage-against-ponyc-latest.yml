@@ -1,0 +1,55 @@
+name: ponyc update breakage test
+
+on:
+  repository_dispatch:
+    types: [shared-docker-builders-updated]
+  workflow_dispatch:
+
+permissions:
+  packages: read
+
+env:
+  DOCKER_BUILD_ARGS: >-
+    --build-arg BUILDER=ghcr.io/ponylang/shared-docker-ci-standard-builder-with-libressl-4.3.3:nightly
+
+jobs:
+  pony-lint:
+    name: Lint against ponyc main
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ponylang/shared-docker-ci-standard-builder:nightly
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Lint
+        run: make lint
+
+  test:
+    name: Test against ponyc main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - run: make test-image
+
+  image:
+    name: Build action image against ponyc main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - run: make build
+
+  notify:
+    name: Report nightly breakage
+    needs: [pony-lint, test, image]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send alert
+        uses: zulip/github-actions-zulip/send-message@bd8ec52de371d139ae8313661b7d8318c19266aa
+        with:
+          api-key: ${{ secrets.ZULIP_SCHEDULED_JOB_FAILURE_API_KEY }}
+          email: ${{ secrets.ZULIP_SCHEDULED_JOB_FAILURE_EMAIL }}
+          organization-url: 'https://ponylang.zulipchat.com/'
+          to: notifications
+          type: stream
+          topic: ${{ github.repository }} scheduled job failure
+          content: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} failed.

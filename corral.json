@@ -1,0 +1,25 @@
+{
+  "packages": [],
+  "deps": [
+    {
+      "locator": "github.com/ponylang/github_rest_api.git",
+      "version": "771283b17cc42152e857f857ecedaffc6a064bc5"
+    },
+    {
+      "locator": "github.com/ponylang/git.git",
+      "version": "4537a34de445e3da7d79a9d3218e5a3e5308f4b8"
+    },
+    {
+      "locator": "github.com/ponylang/changelog-tool.git",
+      "version": "57ede2cdcd6bd6c2fb443f1c2e84d79967dcfe73"
+    }
+  ],
+  "info": {
+    "description": "",
+    "homepage": "",
+    "license": "",
+    "documentation_url": "",
+    "version": "",
+    "name": ""
+  }
+}
