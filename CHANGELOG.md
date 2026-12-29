@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file. This projec
 
 ### Changed
 
+- Update the changelog without cloning into the workspace ([PR #98](https://github.com/ponylang/changelog-bot-action/pull/98))
 
 ## [0.3.13] - 2026-12-22
 
