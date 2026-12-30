@@ -16,12 +16,15 @@ RUN make test
 FROM source AS build
 RUN make binary
 
-FROM alpine:3.24
+FROM alpine:3.24 AS certs
 
 RUN apk add --no-cache ca-certificates
+
+FROM scratch
+COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY LICENSE LICENSES/ /usr/share/licenses/changelog-bot-action/
 COPY --from=build /src/build/changelog-bot /usr/local/bin/changelog-bot
 
-RUN /usr/local/bin/changelog-bot --ponyhelp > /dev/null
+RUN ["/usr/local/bin/changelog-bot", "--ponyhelp"]
 
 ENTRYPOINT ["/usr/local/bin/changelog-bot"]
